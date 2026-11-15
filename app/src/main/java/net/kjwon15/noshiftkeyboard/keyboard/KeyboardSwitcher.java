@@ -90,7 +90,7 @@ public final class KeyboardSwitcher implements KeyboardState.SwitchActions {
 
     public void onConfigurationChanged() {
         mKeyboardTheme = KeyboardTheme.getKeyboardTheme(mLatinIME);
-        mThemeContext = new ContextThemeWrapper(mLatinIME, mKeyboardTheme.mStyleId);
+        mThemeContext = createThemeContext(mLatinIME, mKeyboardTheme);
         KeyboardLayoutSet.onKeyboardThemeChanged();
         if (mKeyboardView != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             // Live color pallet reloading doesn't work, need to rerender the View
@@ -98,15 +98,28 @@ public final class KeyboardSwitcher implements KeyboardState.SwitchActions {
         }
     }
 
+    public void refreshDisplayContext() {
+        if (mKeyboardTheme == null) {
+            return;
+        }
+        mThemeContext = createThemeContext(mLatinIME, mKeyboardTheme);
+        KeyboardLayoutSet.onKeyboardThemeChanged();
+    }
+
     private boolean updateKeyboardThemeAndContextThemeWrapper(final Context context,
             final KeyboardTheme keyboardTheme) {
         if (mThemeContext == null || !keyboardTheme.equals(mKeyboardTheme)) {
             mKeyboardTheme = keyboardTheme;
-            mThemeContext = new ContextThemeWrapper(context, keyboardTheme.mStyleId);
+            mThemeContext = createThemeContext(context, keyboardTheme);
             KeyboardLayoutSet.onKeyboardThemeChanged();
             return true;
         }
         return false;
+    }
+
+    private static Context createThemeContext(final Context context, final KeyboardTheme theme) {
+        return new ContextThemeWrapper(ResourceUtils.getDisplayCorrectedContext(context),
+                theme.mStyleId);
     }
 
     public void loadKeyboard(final EditorInfo editorInfo, final SettingsValues settingsValues,
@@ -159,6 +172,20 @@ public final class KeyboardSwitcher implements KeyboardState.SwitchActions {
         final int languageOnSpacebarFormatType = LanguageOnSpacebarUtils
                 .getLanguageOnSpacebarFormatType(newKeyboard.mId.mSubtype);
         keyboardView.startDisplayLanguageOnSpacebar(subtypeChanged, languageOnSpacebarFormatType);
+    }
+
+    public boolean isKeyboardBuiltForOtherDisplay() {
+        if (mKeyboardView == null || mThemeContext == null) {
+            return false;
+        }
+        final Keyboard keyboard = mKeyboardView.getKeyboard();
+        if (keyboard == null) {
+            return false;
+        }
+        final int height = ResourceUtils.getKeyboardHeight(mThemeContext.getResources(),
+                Settings.getInstance().getCurrent());
+        return keyboard.mId.mWidth != mLatinIME.getMaxWidth()
+                || keyboard.mId.mHeight != height;
     }
 
     public Keyboard getKeyboard() {

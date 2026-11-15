@@ -19,12 +19,15 @@
 
 package net.kjwon15.noshiftkeyboard.latin.utils;
 
+import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.graphics.Color;
+import android.hardware.display.DisplayManager;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
+import android.view.Display;
 
 import net.kjwon15.noshiftkeyboard.R;
 import net.kjwon15.noshiftkeyboard.latin.settings.SettingsValues;
@@ -43,9 +46,39 @@ public final class ResourceUtils {
         return (int)(defaultKeyboardHeight * scale);
     }
 
+    /**
+     * Returns a context whose resources describe the real display.
+     *
+     * <p>An input method process can be started before the system knows the display: its
+     * configuration then carries a placeholder 1x1, 160dpi screen. Every size derived from those
+     * {@link DisplayMetrics} collapses (the keyboard height becomes 0, which renders the keyboard
+     * as a thin strip). Re-derive the resources from the default display in that case.
+     */
+    public static Context getDisplayCorrectedContext(final Context context) {
+        final DisplayMetrics dm = context.getResources().getDisplayMetrics();
+        if (dm.widthPixels > 0 && dm.heightPixels > 0) {
+            return context;
+        }
+        final DisplayManager displayManager = context.getSystemService(DisplayManager.class);
+        if (displayManager == null) {
+            return context;
+        }
+        final Display display = displayManager.getDisplay(Display.DEFAULT_DISPLAY);
+        if (display == null) {
+            return context;
+        }
+        final Context displayContext = context.createDisplayContext(display);
+        final DisplayMetrics displayDm = displayContext.getResources().getDisplayMetrics();
+        return displayDm.widthPixels > 0 && displayDm.heightPixels > 0 ? displayContext : context;
+    }
+
     public static int getDefaultKeyboardHeight(final Resources res) {
         final DisplayMetrics dm = res.getDisplayMetrics();
         final float keyboardHeight = res.getDimension(R.dimen.config_default_keyboard_height);
+        if (dm.widthPixels <= 0 || dm.heightPixels <= 0) {
+            // Clamping against an empty display would return 0 and an invisible keyboard.
+            return (int)keyboardHeight;
+        }
         final float maxKeyboardHeight = res.getFraction(
                 R.fraction.config_max_keyboard_height, dm.heightPixels, dm.heightPixels);
         float minKeyboardHeight = res.getFraction(

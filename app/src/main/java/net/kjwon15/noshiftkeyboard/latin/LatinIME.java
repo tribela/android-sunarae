@@ -96,6 +96,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
 
     // TODO: Move these {@link View}s to {@link KeyboardSwitcher}.
     private View mInputView;
+    private boolean mKeyboardGeometryReloadAttempted;
 
     private RichInputMethodManager mRichImm;
     final KeyboardSwitcher mKeyboardSwitcher;
@@ -319,6 +320,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         }
 
         mKeyboardSwitcher.onConfigurationChanged();
+        mKeyboardGeometryReloadAttempted = false;
 
         super.onConfigurationChanged(conf);
     }
@@ -332,6 +334,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
     public void setInputView(final View view) {
         super.setInputView(view);
         mInputView = view;
+        mKeyboardGeometryReloadAttempted = false;
         updateSoftInputWindowLayoutParameters();
         view.requestApplyInsets();
         // A newly created input view never has a keyboard attached. onStartInputView()
@@ -608,6 +611,16 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
         }
         final int visibleTopY = inputHeight - visibleKeyboardView.getHeight();
         final MainKeyboardView mainKeyboardView = mKeyboardSwitcher.getMainKeyboardView();
+        if (mainKeyboardView != null && !mKeyboardGeometryReloadAttempted
+                && mKeyboardSwitcher.isKeyboardBuiltForOtherDisplay()) {
+            // The loaded keyboard was built for a different display than the current one (for
+            // example, it was built while the process still had a placeholder 1x1 screen
+            // configuration, which collapses it to a strip). Rebuild it against the real display
+            // so the keyboard recovers without restarting the input method.
+            mKeyboardGeometryReloadAttempted = true;
+            mKeyboardSwitcher.refreshDisplayContext();
+            mainKeyboardView.post(this::loadKeyboard);
+        }
         if (mainKeyboardView != null && visibleKeyboardView.isShown()
                 && visibleKeyboardView == mainKeyboardView
                 && mainKeyboardView.getKeyboard() != null
